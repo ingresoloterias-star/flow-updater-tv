@@ -13,7 +13,7 @@ import java.net.URL
  */
 object SelfUpdateChecker {
 
-    private const val API_URL = "https://api.github.com/repos/entornodigital28/flow-updater-tv/releases/latest"
+    private const val API_URL = "https://api.github.com/repos/ingresoloterias-star/flow-updater-tv/releases/latest"
     private const val ASSET_NAME = "ActualizadorDeFlow.apk"
 
     data class Result(val versionName: String, val downloadUrl: String)

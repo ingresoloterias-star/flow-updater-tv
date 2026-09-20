@@ -23,21 +23,21 @@ la instala, sin salir de la app.
    **código**. Escribí este:
 
    ```
-   3723480
+   2295793
    ```
 
    Es un código corto de [aftv.news](https://aftv.news) que apunta directo
    a la última versión de Actualizador de Flow — mucho más rápido que
    tipear una URL larga con el control remoto. Si en vez del código de
    bienvenida ya estás en la pantalla principal de Downloader, tocá el
-   símbolo **+** o el campo de URL y escribí `aftv.news/3723480` en lugar
+   símbolo **+** o el campo de URL y escribí `aftv.news/2295793` en lugar
    del código.
 
    <details>
    <summary>¿Preferís la URL completa de GitHub en vez del código corto?</summary>
 
    ```
-   github.com/entornodigital28/flow-updater-tv/releases/latest/download/ActualizadorDeFlow.apk
+   github.com/ingresoloterias-star/flow-updater-tv/releases/latest/download/ActualizadorDeFlow.apk
    ```
 
    Hace exactamente lo mismo: el código de aftv.news solo redirige a esa
@@ -110,7 +110,7 @@ El APK queda en `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Publicar una versión nueva
 
-El código de Downloader (`3723480` / `aftv.news/3723480`) y el link del
+El código de Downloader (`2295793` / `aftv.news/2295793`) y el link del
 README apuntan a `.../releases/latest/download/ActualizadorDeFlow.apk` —
 un link "rolling" de GitHub que siempre resuelve a la release marcada como
 **latest**, no a la v1.0.0 en particular. Por eso, al publicar una versión

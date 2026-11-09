@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var webViewContainer: FrameLayout
     private lateinit var statusText: TextView
     private lateinit var updateButton: Button
+    private lateinit var defaultButtonTextColor: android.content.res.ColorStateList
     private lateinit var selfUpdateText: TextView
     private lateinit var selfUpdateButton: Button
 
@@ -42,6 +43,9 @@ class MainActivity : Activity() {
     private var activeSourceIndex = 0
 
     private var pendingSelfUpdateUrl: String? = null
+    /** Lo que se quería hacer cuando faltaba el permiso: se retoma solo al volver de Ajustes. */
+    private var afterPermission: (() -> Unit)? = null
+    private var permissionDialog: android.app.AlertDialog? = null
     private var downloadId: Long = -1
     private var downloadIsSelfUpdate = false
     private var installingSelfUpdate = false
@@ -200,6 +204,7 @@ class MainActivity : Activity() {
 
         updateButton = Button(this)
         updateButton.text = "Buscar actualización"
+        defaultButtonTextColor = updateButton.textColors
         updateButton.isFocusable = true
         updateButton.isFocusableInTouchMode = true
         updateButton.setOnClickListener { onCheckClicked() }
@@ -231,6 +236,85 @@ class MainActivity : Activity() {
 
         showInstalledVersion()
         checkSelfUpdate()
+        // Sin el permiso no se puede instalar nada: se explica de entrada, antes
+        // de que la persona busque la actualización y recién ahí se tope con él.
+        if (!packageManager.canRequestPackageInstalls()) showPermissionHelp()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // De vuelta de Ajustes: si ya activó el permiso, se sigue con lo que quería hacer.
+        if (packageManager.canRequestPackageInstalls()) {
+            permissionDialog?.dismiss()
+            permissionDialog = null
+            afterPermission?.let { action ->
+                afterPermission = null
+                setStatus("Permiso activado. Seguimos...")
+                action()
+            }
+        }
+    }
+
+    /**
+     * Corre `action` si la app ya puede instalar; si no, explica cómo activar
+     * el permiso y la deja pendiente para cuando vuelva de Ajustes (onResume).
+     */
+    private fun withInstallPermission(action: () -> Unit) {
+        if (packageManager.canRequestPackageInstalls()) {
+            action()
+        } else {
+            afterPermission = action
+            showPermissionHelp()
+        }
+    }
+
+    /**
+     * El permiso es "Instalar apps desconocidas" para esta app (descargar no
+     * necesita permiso). En un Fire TV el atajo de Ajustes no abre el interruptor
+     * de la app sino "Mi Fire TV", así que se dice el camino entero; las Opciones
+     * para desarrolladores vienen escondidas en los Fire TV nuevos. En Android TV
+     * / Google TV el atajo suele abrir directo el interruptor.
+     */
+    private fun showPermissionHelp() {
+        if (permissionDialog?.isShowing == true || isFinishing) return
+        val fireTv = Build.MANUFACTURER.equals("Amazon", ignoreCase = true)
+        val steps = if (fireTv) {
+            "Para poder instalar Flow, esta app necesita un permiso que se activa una sola vez:\n\n" +
+                "1. Apretá «Ir a Ajustes».\n" +
+                "2. Entrá a «Opciones para desarrolladores» → «Instalar apps desconocidas».\n" +
+                "3. Elegí «Actualizador de Flow» y dejalo en «Activado».\n" +
+                "4. Volvé con el botón Atrás: la app sigue sola.\n\n" +
+                "¿No aparece «Opciones para desarrolladores»? En «Mi Fire TV» entrá a " +
+                "«Acerca de» y apretá OK 7 veces sobre el nombre del aparato (por ejemplo " +
+                "«Fire TV Stick»). Después volvé atrás y ya va a estar."
+        } else {
+            "Para poder instalar Flow, esta app necesita un permiso que se activa una sola vez:\n\n" +
+                "1. Apretá «Ir a Ajustes».\n" +
+                "2. Activá «Permitir desde esta fuente» para «Actualizador de Flow».\n" +
+                "3. Volvé con el botón Atrás: la app sigue sola.\n\n" +
+                "Si no se abre ese interruptor, buscalo en Ajustes → Apps → Seguridad y " +
+                "restricciones → Fuentes desconocidas."
+        }
+        val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Falta un permiso")
+            .setMessage(steps)
+            .setPositiveButton("Ir a Ajustes") { _, _ -> openInstallPermissionSettings() }
+            .setNegativeButton("Ahora no") { _, _ ->
+                setStatus("Sin el permiso «Instalar apps desconocidas» no se puede instalar Flow.")
+            }
+            .create()
+        dialog.setOnShowListener { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus() }
+        permissionDialog = dialog
+        dialog.show()
+    }
+
+    private fun openInstallPermissionSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            // Algún TV box no tiene esa pantalla: al menos los Ajustes generales.
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+        }
     }
 
     override fun onStart() {
@@ -292,13 +376,38 @@ class MainActivity : Activity() {
         }
     }
 
+    private var searching = false
+
     private fun onCheckClicked() {
+        if (searching) return
+        showSearching(true)
         checkVersionFrom(0)
+    }
+
+    /**
+     * Mientras busca, el botón dice "Buscando…" y se pone ámbar: probar las
+     * fuentes puede tardar y, sin eso, parecía que el OK no había hecho nada.
+     * Otro OK mientras tanto no arranca otra búsqueda.
+     */
+    private fun showSearching(on: Boolean) {
+        runOnUiThread {
+            searching = on
+            if (on) {
+                updateButton.text = "Buscando…"
+                updateButton.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FFB300"))
+                updateButton.setTextColor(Color.BLACK)
+            } else {
+                updateButton.backgroundTintList = null
+                updateButton.setTextColor(defaultButtonTextColor)
+            }
+        }
     }
 
     /** Busca la versión probando las fuentes en orden; si una falla, sigue con la próxima. */
     private fun checkVersionFrom(index: Int) {
         if (index >= sources.size) {
+            showSearching(false)
+            runOnUiThread { updateButton.text = "Buscar actualización" }
             setStatus("No se pudo conectar con ninguna fuente (${sources.joinToString(", ") { it.name }}). Probá de nuevo más tarde.")
             return
         }
@@ -308,6 +417,7 @@ class MainActivity : Activity() {
             override fun onVersion(versionName: String) {
                 activeSourceIndex = index
                 val installed = installedFlowVersion()
+                showSearching(false)
                 runOnUiThread {
                     if (installed == versionName) {
                         setStatus("Ya tenés la última versión ($versionName)")
@@ -327,12 +437,7 @@ class MainActivity : Activity() {
     }
 
     private fun onDownloadClicked() {
-        if (!packageManager.canRequestPackageInstalls()) {
-            setStatus("Habilitá 'Instalar apps desconocidas' para esta app y volvé a tocar el botón")
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            return
-        }
-        downloadFrom(activeSourceIndex, isRetryAfterFailure = false)
+        withInstallPermission { downloadFrom(activeSourceIndex, isRetryAfterFailure = false) }
     }
 
     /**
@@ -442,12 +547,11 @@ class MainActivity : Activity() {
     }
 
     private fun onSelfUpdateClicked() {
+        withInstallPermission { startSelfUpdateDownload() }
+    }
+
+    private fun startSelfUpdateDownload() {
         val url = pendingSelfUpdateUrl ?: return
-        if (!packageManager.canRequestPackageInstalls()) {
-            selfUpdateText.text = "Habilitá 'Instalar apps desconocidas' para esta app y volvé a tocar el botón"
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            return
-        }
         downloadIsSelfUpdate = true
         selfUpdateText.text = "Descargando actualización del Actualizador..."
         val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager

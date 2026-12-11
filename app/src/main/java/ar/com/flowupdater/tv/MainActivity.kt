@@ -378,8 +378,26 @@ class MainActivity : Activity() {
 
     private var searching = false
 
+    /**
+     * Mayor de la versión del WebView si es anterior a la 80, o null. Con un
+     * WebView viejo (66 de fábrica en muchos TV box con Android 9) las fuentes
+     * no andan: la verificación de Cloudflare de APKMirror y la página de
+     * APKCombo tiran "Unexpected token ." y, en el emulador, el WebView 66 se
+     * cerró solo (SIGSEGV en su hilo de GPU) llevándose la app (10/12/2026).
+     */
+    private fun webViewViejo(): Int? {
+        val version = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this)?.versionName ?: return null
+        val mayor = version.substringBefore('.').toIntOrNull() ?: return null
+        return if (mayor < 80) mayor else null
+    }
+
     private fun onCheckClicked() {
         if (searching) return
+        webViewViejo()?.let { mayor ->
+            setStatus("Este aparato tiene un WebView viejo ($mayor) y no puede abrir las páginas de descarga. " +
+                "Entrá a tinyurl.com/topoapk, actualizá el WebView y volvé a probar.")
+            return
+        }
         showSearching(true)
         checkVersionFrom(0)
     }

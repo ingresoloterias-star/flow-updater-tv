@@ -437,11 +437,12 @@ class MainActivity : Activity() {
                 val installed = installedFlowVersion()
                 showSearching(false)
                 runOnUiThread {
-                    if (installed == versionName) {
-                        setStatus("Ya tenés la última versión ($versionName)")
+                    val nota = source.lastNote?.let { "\n$it" } ?: ""
+                    if (installed != null && (installed == versionName || isNewerVersion(installed, versionName))) {
+                        setStatus("Ya tenés la última versión ($installed)$nota")
                         showOpenFlowButton()
                     } else {
-                        setStatus("Versión $versionName disponible (instalada: ${installed ?: "ninguna"})")
+                        setStatus("Versión $versionName disponible (instalada: ${installed ?: "ninguna"})$nota")
                         updateButton.text = "Descargar e instalar"
                         updateButton.setOnClickListener { onDownloadClicked() }
                     }

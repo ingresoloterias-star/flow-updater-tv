@@ -11,6 +11,9 @@ interface ApkSourceClient {
 
     val name: String
 
+    /** Aclaración para mostrar junto a la versión encontrada (por ejemplo, que la más nueva no es para este aparato). */
+    val lastNote: String? get() = null
+
     interface VersionCallback {
         fun onVersion(versionName: String)
         fun onError(message: String)
